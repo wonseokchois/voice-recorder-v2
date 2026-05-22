@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>음성 녹음</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: linear-gradient(to bottom, #f9fafb, #ffffff);
+    min-height: 100vh;
+    padding: 24px;
+    color: #111827;
+  }
+  .container { max-width: 1000px; margin: 0 auto; }
+  .header { text-align: center; margin-bottom: 48px; padding-top: 32px; }
+  .header h1 { font-size: 30px; font-weight: 300; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #6b7280; }
+
+  .top-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 32px;
+  }
+  @media (max-width: 768px) {
+    .top-section {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .recorder-card {
+    background: white;
+    border: 1px solid #f3f4f6;
+    border-radius: 24px;
+    padding: 40px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .waveform {
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin-bottom: 32px;
+  }
+  .wave-bar {
+    width: 6px;
+    border-radius: 999px;
+    background: #e5e7eb;
+    height: 4px;
+    transition: height 0.075s ease, background 0.2s ease;
+  }
+  .wave-bar.recording { background: #ef4444; }
+
+  .timer {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+  .timer-display {
+    font-size: 48px;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    color: #111827;
+    transition: color 0.2s;
+  }
+  .timer-display.recording { color: #ef4444; }
+  .recording-indicator {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .recording-indicator.active { display: flex; }
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    background: #ef4444;
+    border-radius: 50%;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  .recording-text { font-size: 14px; color: #ef4444; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .record-btn-wrap {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    align-items: center;
+  }
+  .record-btn {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: none;
+    background: #111827;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+    transition: all 0.2s;
+  }
+  .record-btn:hover { background: #1f2937; box-shadow: 0 15px 30px rgba(0,0,0,0.2); }
+  .record-btn:active { transform: scale(0.95); }
+  .record-btn.recording { background: #ef4444; }
+  .record-btn.recording:hover { background: #dc2626; }
+  .record-btn svg { width: 32px; height: 32px; color: white; }
+
+  .stop-btn {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: none;
+    background: #6b7280;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 15px rgba(0,0,0,0.15);
+    transition: all 0.2s;
+  }
+  .stop-btn.active { display: flex; }
+  .stop-btn:hover { background: #4b5563; box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+  .stop-btn:active { transform: scale(0.95); }
+  .stop-btn svg { width: 24px; height: 24px; color: white; fill: white; }
+
+  .error {
+    margin-top: 24px;
+    padding: 12px;
+    background: #fef2f2;
+    border: 1px solid #fee2e2;
+    border-radius: 12px;
+    font-size: 14px;
+    color: #dc2626;
+    text-align: center;
+    display: none;
+  }
+  .error.active { display: block; }
+
+  .transcript-card {
+    background: white;
+    border: 1px solid #f3f4f6;
+    border-radius: 24px;
+    padding: 24px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+  }
+  .transcript-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .transcript-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #374151;
+  }
+  .transcript-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #9ca3af;
+  }
+  .transcript-status .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #d1d5db;
+  }
+  .transcript-status.listening .dot {
+    background: #10b981;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  .transcript-status.listening { color: #10b981; }
+
+  .transcript-actions {
+    display: flex;
+    gap: 4px;
+  }
+  .transcript-box {
+    background: #f9fafb;
+    border-radius: 12px;
+    padding: 16px;
+    min-height: 180px;
+    flex: 1;
+    max-height: 300px;
+    overflow-y: auto;
+    font-size: 14px;
+    line-height: 1.7;
+    color: #111827;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .transcript-box.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    font-size: 13px;
+  }
+  .interim-text {
+    color: #9ca3af;
+    font-style: italic;
+  }
+  .transcript-warning {
+    margin-top: 12px;
+    padding: 10px 12px;
+    background: #fffbeb;
+    border: 1px solid #fef3c7;
+    border-radius: 10px;
+    font-size: 12px;
+    color: #92400e;
+    display: none;
+  }
+  .transcript-warning.active { display: block; }
+
+  .recordings-section h2 {
+    font-size: 14px;
+    font-weight: 500;
+    color: #6b7280;
+    padding: 0 8px;
+    margin-bottom: 12px;
+  }
+  .recording-item {
+    background: white;
+    border: 1px solid #f3f4f6;
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 12px;
+    transition: border-color 0.2s;
+  }
+  .recording-item:hover { border-color: #e5e7eb; }
+  .recording-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .full-text-box {
+    margin-top: 12px;
+    padding: 12px 14px;
+    background: #f9fafb;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #374151;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 240px;
+    overflow-y: auto;
+    animation: slideDown 0.2s ease;
+  }
+  .full-text-box.empty {
+    color: #9ca3af;
+    font-style: italic;
+    text-align: center;
+  }
+
+  .playback-waveform {
+    margin-top: 12px;
+    padding: 14px;
+    background: #f9fafb;
+    border-radius: 10px;
+    animation: slideDown 0.2s ease;
+    cursor: pointer;
+  }
+  .playback-bars {
+    height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 8px;
+  }
+  .playback-bar {
+    flex: 1;
+    border-radius: 999px;
+    background: #d1d5db;
+    transition: background 0.15s ease;
+    min-height: 3px;
+  }
+  .playback-bar.played { background: #111827; }
+  .playback-bar.current { background: #ef4444; }
+  .playback-bar.loading { background: #e5e7eb; animation: loadingPulse 1s ease-in-out infinite; }
+  @keyframes loadingPulse {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+  .playback-times {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #6b7280;
+    font-variant-numeric: tabular-nums;
+  }
+  @keyframes slideDown {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .icon-btn.expanded svg {
+    transform: rotate(180deg);
+    transition: transform 0.2s;
+  }
+  .icon-btn svg.chevron {
+    transition: transform 0.2s;
+  }
+
+  .play-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: #111827;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s, transform 0.1s;
+  }
+  .play-btn:hover { background: #1f2937; }
+  .play-btn:active { transform: scale(0.95); }
+  .play-btn svg { width: 16px; height: 16px; color: white; fill: white; }
+
+  .recording-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .recording-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: #111827;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .recording-summary {
+    font-size: 12px;
+    color: #6b7280;
+    margin-top: 4px;
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .recording-summary.empty {
+    color: #d1d5db;
+    font-style: italic;
+  }
+  .recording-duration {
+    font-size: 12px;
+    color: #9ca3af;
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .name-input {
+    width: 100%;
+    font-size: 14px;
+    font-weight: 500;
+    color: #111827;
+    border: none;
+    border-bottom: 1px solid #d1d5db;
+    padding: 4px 0;
+    outline: none;
+    background: transparent;
+  }
+  .name-input:focus { border-bottom-color: #111827; }
+
+  .action-buttons {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+  }
+  .icon-btn:hover { background: #f3f4f6; }
+  .icon-btn.delete:hover { background: #fef2f2; }
+  .icon-btn.delete:hover svg { color: #ef4444; }
+  .icon-btn svg { width: 16px; height: 16px; color: #6b7280; transition: color 0.2s; }
+  .icon-btn.confirm svg { color: #16a34a; }
+
+  .empty-state {
+    text-align: center;
+    padding: 32px;
+    color: #9ca3af;
+    font-size: 14px;
+  }
+  .hidden { display: none !important; }
+
+  /* 커스텀 모달 */
+  .modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 20px;
+    animation: fadeIn 0.15s ease;
+  }
+  .modal-overlay.active {
+    display: flex;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .modal {
+    background: white;
+    border-radius: 20px;
+    padding: 28px;
+    max-width: 400px;
+    width: 100%;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+    animation: modalSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes modalSlideUp {
+    from {
+      opacity: 0;
+      transform: translateY(20px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  .modal-icon-wrap {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #fef2f2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+  }
+  .modal-icon-wrap svg {
+    width: 24px;
+    height: 24px;
+    color: #ef4444;
+  }
+  .modal-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111827;
+    margin-bottom: 8px;
+  }
+  .modal-message {
+    font-size: 14px;
+    color: #6b7280;
+    line-height: 1.6;
+    margin-bottom: 20px;
+  }
+  .modal-message .target-name {
+    color: #111827;
+    font-weight: 500;
+  }
+  .modal-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+  .modal-btn {
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: none;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .modal-btn.cancel {
+    background: #f3f4f6;
+    color: #374151;
+  }
+  .modal-btn.cancel:hover {
+    background: #e5e7eb;
+  }
+  .modal-btn.confirm-delete {
+    background: #ef4444;
+    color: white;
+  }
+  .modal-btn.confirm-delete:hover {
+    background: #dc2626;
+  }
+  .modal-btn:active {
+    transform: scale(0.97);
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>음성 녹음</h1>
+    <p>버튼을 눌러 바로 녹음을 시작하세요</p>
+  </div>
+
+  <div class="top-section">
+    <div class="recorder-card">
+    <div class="waveform" id="waveform"></div>
+
+    <div class="timer">
+      <div class="timer-display" id="timerDisplay">00:00</div>
+      <div class="recording-indicator" id="recordingIndicator">
+        <div class="pulse-dot"></div>
+        <span class="recording-text">녹음 중</span>
+      </div>
+    </div>
+
+    <div class="record-btn-wrap">
+      <button class="record-btn" id="recordBtn">
+        <svg id="recordIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" x2="12" y1="19" y2="22"/>
+        </svg>
+      </button>
+      <button class="stop-btn" id="stopBtn" title="저장하고 종료">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="6" width="12" height="12" rx="1"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="error" id="errorMsg"></div>
+  </div>
+
+    <div class="transcript-card">
+    <div class="transcript-header">
+      <div class="transcript-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="8" y1="13" x2="16" y2="13"/>
+          <line x1="8" y1="17" x2="14" y2="17"/>
+        </svg>
+        실시간 음성 인식
+        <span class="transcript-status" id="transcriptStatus">
+          <span class="dot"></span>
+          <span id="statusText">대기 중</span>
+        </span>
+      </div>
+      <div class="transcript-actions">
+        <button class="icon-btn" id="copyTranscriptBtn" title="복사하기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="icon-btn" id="clearTranscriptBtn" title="지우기">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="transcript-box empty" id="transcriptBox">녹음을 시작하면 여기에 텍스트가 표시돼요</div>
+    <div class="transcript-warning" id="transcriptWarning"></div>
+    </div>
+  </div>
+
+  <div class="recordings-section">
+    <h2 id="recordingsTitle" class="hidden">녹음 목록 (<span id="count">0</span>)</h2>
+    <div id="recordingsList"></div>
+    <div class="empty-state" id="emptyState">아직 녹음된 파일이 없어요</div>
+  </div>
+</div>
+
+<!-- 커스텀 확인 모달 -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal">
+    <div class="modal-icon-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18"/>
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
+        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+        <line x1="10" y1="11" x2="10" y2="17"/>
+        <line x1="14" y1="11" x2="14" y2="17"/>
+      </svg>
+    </div>
+    <div class="modal-title">녹음을 삭제할까요?</div>
+    <div class="modal-message">
+      <span class="target-name" id="modalTargetName">이 녹음</span>을(를) 삭제합니다.<br>
+      삭제된 녹음은 복구할 수 없어요.
+    </div>
+    <div class="modal-actions">
+      <button class="modal-btn cancel" id="modalCancelBtn">취소</button>
+      <button class="modal-btn confirm-delete" id="modalConfirmBtn">삭제</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // SVG 아이콘들
+  const ICONS = {
+    mic: '<svg id="recordIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>',
+    pauseRecord: '<svg id="recordIcon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>',
+    chevronDown: '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'
+  };
+
+  // 상태 변수들
+  let isRecording = false;
+  let isPaused = false;
+  let recordings = [];
+  let recordingTime = 0;
+  let playingId = null;
+  let editingId = null;
+  let expandedIds = new Set();
+
+  // 재생 파형 관련
+  const waveformCache = {}; // id별 파형 데이터 캐시
+  const PLAYBACK_BARS = 60; // 파형 막대 개수
+  let playbackAnimationFrame = null;
+
+  let mediaRecorder = null;
+  let audioChunks = [];
+  let stream = null;
+  let timerInterval = null;
+  let audioContext = null;
+  let analyser = null;
+  let animationFrame = null;
+  const audioElements = {};
+
+  // 이번 녹음 세션의 텍스트 (녹음 시작 시 초기화)
+  let currentRecordingText = '';
+
+  // 음성 인식 관련 변수 (먼저 선언)
+  let recognition = null;
+  let finalTranscript = '';
+  let isRecognitionSupported = false;
+  let recognitionShouldRun = false;
+  let lastInterimText = '';  // 마지막 중간 결과 (확정 안 된 부분)
+
+  // 파형 막대 생성 (40개)
+  const waveformEl = document.getElementById('waveform');
+  const waveBars = [];
+  for (let i = 0; i < 40; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'wave-bar';
+    waveformEl.appendChild(bar);
+    waveBars.push(bar);
+  }
+
+  // DOM 요소들
+  const recordBtn = document.getElementById('recordBtn');
+  const recordIcon = document.getElementById('recordIcon');
+  const timerDisplay = document.getElementById('timerDisplay');
+  const recordingIndicator = document.getElementById('recordingIndicator');
+  const errorMsg = document.getElementById('errorMsg');
+  const recordingsList = document.getElementById('recordingsList');
+  const recordingsTitle = document.getElementById('recordingsTitle');
+  const countEl = document.getElementById('count');
+  const emptyState = document.getElementById('emptyState');
+
+  // 시간 포맷팅
+  function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+  }
+
+  // ============= 커스텀 확인 모달 =============
+  const confirmModal = document.getElementById('confirmModal');
+  const modalTargetName = document.getElementById('modalTargetName');
+  const modalCancelBtn = document.getElementById('modalCancelBtn');
+  const modalConfirmBtn = document.getElementById('modalConfirmBtn');
+  let pendingDeleteCallback = null;
+
+  function showDeleteConfirm(targetName, onConfirm) {
+    modalTargetName.textContent = targetName;
+    pendingDeleteCallback = onConfirm;
+    confirmModal.classList.add('active');
+    // 포커스를 취소 버튼에 (실수 방지)
+    setTimeout(() => modalCancelBtn.focus(), 50);
+  }
+
+  function hideConfirmModal() {
+    confirmModal.classList.remove('active');
+    pendingDeleteCallback = null;
+  }
+
+  modalCancelBtn.addEventListener('click', hideConfirmModal);
+  modalConfirmBtn.addEventListener('click', () => {
+    if (pendingDeleteCallback) pendingDeleteCallback();
+    hideConfirmModal();
+  });
+
+  // 오버레이 클릭 시 닫기 (모달 내부 클릭은 무시)
+  confirmModal.addEventListener('click', (e) => {
+    if (e.target === confirmModal) hideConfirmModal();
+  });
+
+  // ESC 키로 취소, Enter 키로 확인
+  document.addEventListener('keydown', (e) => {
+    if (!confirmModal.classList.contains('active')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      hideConfirmModal();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (pendingDeleteCallback) pendingDeleteCallback();
+      hideConfirmModal();
+    }
+  });
+
+  // 오디오 파일에서 파형 데이터 추출
+  async function extractWaveform(audioUrl, samples) {
+    try {
+      const response = await fetch(audioUrl);
+      const arrayBuffer = await response.arrayBuffer();
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+      const rawData = audioBuffer.getChannelData(0); // 첫 번째 채널
+      const blockSize = Math.floor(rawData.length / samples);
+      const peaks = [];
+
+      for (let i = 0; i < samples; i++) {
+        const start = blockSize * i;
+        let sum = 0;
+        for (let j = 0; j < blockSize; j++) {
+          sum += Math.abs(rawData[start + j] || 0);
+        }
+        peaks.push(sum / blockSize);
+      }
+
+      // 정규화 (0~1)
+      const max = Math.max(...peaks, 0.001);
+      const normalized = peaks.map(p => p / max);
+
+      audioCtx.close();
+      return normalized;
+    } catch (err) {
+      console.error('파형 추출 실패:', err);
+      return null;
+    }
+  }
+
+  // 파형 막대 업데이트 (재생 진행도 반영)
+  function updatePlaybackBars(id) {
+    const audio = audioElements[id];
+    const rec = recordings.find(r => r.id === id);
+    if (!audio || !rec) return;
+
+    const container = document.querySelector(`.playback-waveform[data-id="${id}"]`);
+    if (!container) return;
+
+    const bars = container.querySelectorAll('.playback-bar');
+    const currentTimeEl = container.querySelector('.current-time');
+    const totalTimeEl = container.querySelector('.total-time');
+
+    const duration = audio.duration && isFinite(audio.duration) ? audio.duration : rec.duration;
+    const currentTime = audio.currentTime || 0;
+    const progress = duration > 0 ? currentTime / duration : 0;
+    const currentBarIdx = Math.floor(progress * bars.length);
+
+    bars.forEach((bar, i) => {
+      bar.classList.remove('played', 'current');
+      if (i < currentBarIdx) bar.classList.add('played');
+      else if (i === currentBarIdx && playingId === id) bar.classList.add('current');
+    });
+
+    if (currentTimeEl) currentTimeEl.textContent = formatTime(Math.floor(currentTime));
+    if (totalTimeEl) totalTimeEl.textContent = formatTime(Math.floor(duration));
+  }
+
+  // 애니메이션 루프 (재생 중일 때만)
+  function startPlaybackAnimation() {
+    if (playbackAnimationFrame) cancelAnimationFrame(playbackAnimationFrame);
+    const loop = () => {
+      if (playingId !== null) {
+        updatePlaybackBars(playingId);
+        playbackAnimationFrame = requestAnimationFrame(loop);
+      }
+    };
+    loop();
+  }
+
+  function stopPlaybackAnimation() {
+    if (playbackAnimationFrame) {
+      cancelAnimationFrame(playbackAnimationFrame);
+      playbackAnimationFrame = null;
+    }
+  }
+
+  // 파형 렌더링 (DOM 생성 후 호출)
+  async function renderPlaybackWaveform(id) {
+    const rec = recordings.find(r => r.id === id);
+    if (!rec) return;
+
+    const container = document.querySelector(`.playback-waveform[data-id="${id}"]`);
+    if (!container) return;
+
+    const barsContainer = container.querySelector('.playback-bars');
+    if (!barsContainer) return;
+
+    // 캐시된 데이터가 있으면 사용
+    let waveData = waveformCache[id];
+
+    if (!waveData) {
+      // 로딩 표시
+      barsContainer.innerHTML = '';
+      for (let i = 0; i < PLAYBACK_BARS; i++) {
+        const bar = document.createElement('div');
+        bar.className = 'playback-bar loading';
+        bar.style.height = (8 + Math.random() * 16) + 'px';
+        bar.style.animationDelay = (i * 0.02) + 's';
+        barsContainer.appendChild(bar);
+      }
+
+      // 파형 추출
+      waveData = await extractWaveform(rec.url, PLAYBACK_BARS);
+      if (waveData) waveformCache[id] = waveData;
+
+      // 추출 후 컨테이너가 사라졌으면 종료
+      const stillExists = document.querySelector(`.playback-waveform[data-id="${id}"] .playback-bars`);
+      if (!stillExists) return;
+    }
+
+    // 실제 막대 그리기
+    barsContainer.innerHTML = '';
+    if (waveData) {
+      waveData.forEach(value => {
+        const bar = document.createElement('div');
+        bar.className = 'playback-bar';
+        const height = Math.max(3, value * 48);
+        bar.style.height = height + 'px';
+        barsContainer.appendChild(bar);
+      });
+    } else {
+      // 추출 실패 시 평평한 막대
+      for (let i = 0; i < PLAYBACK_BARS; i++) {
+        const bar = document.createElement('div');
+        bar.className = 'playback-bar';
+        bar.style.height = '8px';
+        barsContainer.appendChild(bar);
+      }
+    }
+
+    // 클릭 시 해당 위치로 이동
+    barsContainer.onclick = (e) => {
+      const audio = audioElements[id];
+      if (!audio) return;
+      const rect = barsContainer.getBoundingClientRect();
+      const ratio = (e.clientX - rect.left) / rect.width;
+      const duration = audio.duration && isFinite(audio.duration) ? audio.duration : rec.duration;
+      audio.currentTime = Math.max(0, Math.min(duration, ratio * duration));
+      updatePlaybackBars(id);
+    };
+
+    updatePlaybackBars(id);
+  }
+
+  // 텍스트에서 요약 만들기 (한 문장 또는 짧게)
+  function generateSummary(text) {
+    if (!text || !text.trim()) return '';
+    const trimmed = text.trim();
+
+    // 1. 문장 구분자(. ! ? 다 다요)로 첫 문장 추출 시도
+    // 한국어 종결 어미 패턴: ~다, ~요, ~죠, ~네요, ~군요 등 + 구두점
+    const sentenceMatch = trimmed.match(/^[^.!?]+[.!?]/);
+    let firstSentence = sentenceMatch ? sentenceMatch[0].trim() : trimmed;
+
+    // 2. 구두점이 없으면 한국어 종결 어미로 찾기
+    if (!sentenceMatch) {
+      const koEndMatch = trimmed.match(/^.+?(다|요|죠|네요|군요|어요|아요|에요|예요|니다|습니다)(\s|$)/);
+      if (koEndMatch) {
+        firstSentence = koEndMatch[0].trim();
+      }
+    }
+
+    // 3. 너무 길면 자르기 (60자 이상)
+    const MAX_LENGTH = 60;
+    if (firstSentence.length > MAX_LENGTH) {
+      firstSentence = firstSentence.slice(0, MAX_LENGTH).trim() + '...';
+    }
+
+    // 4. 너무 짧고 뒤에 내용이 더 있으면 같이 보여주기
+    if (firstSentence.length < 15 && trimmed.length > firstSentence.length) {
+      const extended = trimmed.slice(0, MAX_LENGTH).trim();
+      return extended.length < trimmed.length ? extended + '...' : extended;
+    }
+
+    return firstSentence;
+  }
+
+  // 파형 업데이트
+  function updateWaveform() {
+    if (!analyser) return;
+    const dataArray = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(dataArray);
+
+    const samples = 40;
+    const blockSize = Math.floor(dataArray.length / samples);
+
+    for (let i = 0; i < samples; i++) {
+      let sum = 0;
+      for (let j = 0; j < blockSize; j++) {
+        sum += dataArray[i * blockSize + j];
+      }
+      const value = sum / blockSize / 255;
+      const height = Math.max(4, value * 80);
+      waveBars[i].style.height = height + 'px';
+      waveBars[i].style.opacity = 0.4 + value * 0.6;
+    }
+
+    animationFrame = requestAnimationFrame(updateWaveform);
+  }
+
+  // 파형 리셋
+  function resetWaveform() {
+    waveBars.forEach(bar => {
+      bar.style.height = '4px';
+      bar.style.opacity = '0.5';
+      bar.classList.remove('recording');
+    });
+  }
+
+  // 녹음 시작 (처음 또는 재개)
+  async function startRecording() {
+    try {
+      errorMsg.classList.remove('active');
+
+      // 이미 일시정지 상태면 재개만 (새 권한 요청 X, 기존 스트림 재사용)
+      if (mediaRecorder && isPaused && mediaRecorder.state === 'paused') {
+        mediaRecorder.resume();
+        isPaused = false;
+        isRecording = true;
+
+        // 오디오 컨텍스트도 재개 (suspend된 경우)
+        if (audioContext && audioContext.state === 'suspended') {
+          await audioContext.resume();
+        }
+
+        // 타이머 재개
+        timerInterval = setInterval(() => {
+          recordingTime++;
+          timerDisplay.textContent = formatTime(recordingTime);
+        }, 1000);
+
+        // UI 업데이트
+        timerDisplay.classList.add('recording');
+        recordingIndicator.classList.add('active');
+        waveBars.forEach(bar => bar.classList.add('recording'));
+
+        // 파형 재개
+        updateWaveform();
+
+        // 음성 인식 재시작
+        startRecognition();
+
+        updateButtonsUI();
+        return;
+      }
+
+      // 새로 시작 - 마이크 스트림 새로 받기
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioContext.createMediaStreamSource(stream);
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+
+      mediaRecorder = new MediaRecorder(stream);
+      audioChunks = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+        const url = URL.createObjectURL(blob);
+        const now = new Date();
+        const name = '녹음 ' + (now.getMonth() + 1) + '월' + now.getDate() + '일 ' +
+                     String(now.getHours()).padStart(2, '0') + ':' +
+                     String(now.getMinutes()).padStart(2, '0');
+
+        // 이번 녹음의 인식 텍스트로 요약 생성
+        const summary = generateSummary(currentRecordingText);
+
+        recordings.push({
+          id: Date.now(),
+          name: name,
+          url: url,
+          duration: recordingTime,
+          summary: summary,
+          fullText: currentRecordingText.trim()
+        });
+        renderRecordings();
+
+        // 모든 상태 초기화 (저장 완료 후)
+        resetRecordingState();
+      };
+
+      mediaRecorder.start();
+      isRecording = true;
+      isPaused = false;
+      recordingTime = 0;
+      currentRecordingText = '';
+      lastInterimText = '';
+      timerDisplay.textContent = '00:00';
+      timerDisplay.classList.add('recording');
+      recordingIndicator.classList.add('active');
+      waveBars.forEach(bar => bar.classList.add('recording'));
+
+      timerInterval = setInterval(() => {
+        recordingTime++;
+        timerDisplay.textContent = formatTime(recordingTime);
+      }, 1000);
+
+      updateWaveform();
+      startRecognition();
+      updateButtonsUI();
+    } catch (err) {
+      console.error('녹음 시작 실패:', err);
+      errorMsg.textContent = '마이크에 접근할 수 없어요. 브라우저 권한을 확인해 주세요.';
+      errorMsg.classList.add('active');
+    }
+  }
+
+  // 일시정지
+  function pauseRecording() {
+    if (mediaRecorder && isRecording && !isPaused && mediaRecorder.state === 'recording') {
+      mediaRecorder.pause();
+      isPaused = true;
+      isRecording = false;
+
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      if (animationFrame) {
+        cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+      }
+
+      // 오디오 컨텍스트는 닫지 말고 일시 정지 (재개 시 권한 재요청 방지)
+      // audioContext는 그대로 두고, 파형 표시만 정적으로 변경
+      waveBars.forEach(bar => {
+        bar.style.height = '4px';
+        bar.style.opacity = '0.5';
+        bar.classList.remove('recording');
+      });
+
+      // 타이머 UI 비활성화
+      timerDisplay.classList.remove('recording');
+      recordingIndicator.classList.remove('active');
+
+      stopRecognition();
+      updateButtonsUI();
+    }
+  }
+
+  // 완전 정지 (저장)
+  function stopRecording() {
+    if (!mediaRecorder) return;
+
+    // 일시정지 상태였다면 먼저 재개해야 정상적으로 stop 처리됨
+    if (isPaused && mediaRecorder.state === 'paused') {
+      mediaRecorder.resume();
+      isPaused = false;
+    }
+
+    // 음성 인식 먼저 중지 (마지막 중간 텍스트 저장)
+    stopRecognition();
+
+    // MediaRecorder 정지 (onstop 이벤트에서 저장 처리)
+    if (mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+    }
+
+    // 이제 스트림 해제 (마이크 사용 종료)
+    stream?.getTracks().forEach(track => track.stop());
+    stream = null;
+
+    if (audioContext) {
+      audioContext.close();
+      audioContext = null;
+      analyser = null;
+    }
+    if (animationFrame) {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = null;
+    }
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  // 녹음 상태 완전 초기화 (저장 완료 후 호출)
+  function resetRecordingState() {
+    isRecording = false;
+    isPaused = false;
+    recordingTime = 0;
+    timerDisplay.textContent = '00:00';
+    timerDisplay.classList.remove('recording');
+    recordingIndicator.classList.remove('active');
+    resetWaveform();
+    updateButtonsUI();
+  }
+
+  // 버튼 UI 업데이트
+  function updateButtonsUI() {
+    const recordBtn = document.getElementById('recordBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const recordIconEl = document.getElementById('recordIcon');
+
+    if (isRecording && !isPaused) {
+      // 녹음 중: 빨간색 + 일시정지 아이콘 + 정지 버튼 표시
+      recordBtn.classList.add('recording');
+      recordIconEl.outerHTML = ICONS.pauseRecord;
+      stopBtn.classList.add('active');
+      recordBtn.title = '일시정지';
+    } else if (isPaused) {
+      // 일시정지 상태: 검은색 + 마이크 아이콘 + 정지 버튼 유지
+      recordBtn.classList.remove('recording');
+      recordIconEl.outerHTML = ICONS.mic;
+      stopBtn.classList.add('active');
+      recordBtn.title = '녹음 재개';
+    } else {
+      // 대기 상태: 검은색 + 마이크 아이콘 + 정지 버튼 숨김
+      recordBtn.classList.remove('recording');
+      recordIconEl.outerHTML = ICONS.mic;
+      stopBtn.classList.remove('active');
+      recordBtn.title = '녹음 시작';
+    }
+  }
+
+  // 녹음 목록 렌더링
+  function renderRecordings() {
+    if (recordings.length === 0) {
+      recordingsTitle.classList.add('hidden');
+      emptyState.classList.remove('hidden');
+      recordingsList.innerHTML = '';
+      return;
+    }
+
+    recordingsTitle.classList.remove('hidden');
+    emptyState.classList.add('hidden');
+    countEl.textContent = recordings.length;
+
+    recordingsList.innerHTML = '';
+    recordings.forEach(rec => {
+      const item = document.createElement('div');
+      item.className = 'recording-item';
+      item.dataset.id = rec.id;
+
+      const isEditing = editingId === rec.id;
+      const isPlaying = playingId === rec.id;
+      const isExpanded = expandedIds.has(rec.id);
+
+      item.innerHTML = `
+        <div class="recording-row">
+          <button class="play-btn" data-action="play" data-id="${rec.id}">
+            ${isPlaying ? ICONS.pause : ICONS.play}
+          </button>
+          <div class="recording-info">
+            ${isEditing
+              ? `<input class="name-input" type="text" value="${rec.name.replace(/"/g, '&quot;')}" data-id="${rec.id}" />`
+              : `<div class="recording-name">${rec.name}</div>
+                 ${rec.summary
+                   ? `<div class="recording-summary" title="${rec.fullText.replace(/"/g, '&quot;')}">${rec.summary}</div>`
+                   : `<div class="recording-summary empty">인식된 텍스트 없음</div>`
+                 }
+                 <div class="recording-duration">${formatTime(rec.duration)}</div>`
+            }
+          </div>
+          <div class="action-buttons">
+            ${isEditing
+              ? `<button class="icon-btn confirm" data-action="save" data-id="${rec.id}">${ICONS.check}</button>
+                 <button class="icon-btn" data-action="cancel" data-id="${rec.id}">${ICONS.x}</button>`
+              : `<button class="icon-btn ${isExpanded ? 'expanded' : ''}" data-action="toggle-expand" data-id="${rec.id}" title="${isExpanded ? '줄이기' : '늘리기'}">${ICONS.chevronDown}</button>
+                 <button class="icon-btn" data-action="edit" data-id="${rec.id}" title="이름 수정">${ICONS.edit}</button>
+                 <button class="icon-btn" data-action="download" data-id="${rec.id}" title="다운로드">${ICONS.download}</button>
+                 <button class="icon-btn delete" data-action="delete" data-id="${rec.id}" title="삭제">${ICONS.trash}</button>`
+            }
+          </div>
+        </div>
+        ${isExpanded && !isEditing
+          ? (rec.fullText
+              ? `<div class="full-text-box">${rec.fullText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`
+              : `<div class="full-text-box empty">인식된 텍스트가 없어요</div>`
+            )
+          : ''
+        }
+        ${isPlaying && !isEditing
+          ? `<div class="playback-waveform" data-id="${rec.id}">
+               <div class="playback-bars"></div>
+               <div class="playback-times">
+                 <span class="current-time">00:00</span>
+                 <span class="total-time">${formatTime(rec.duration)}</span>
+               </div>
+             </div>`
+          : ''
+        }
+      `;
+
+      recordingsList.appendChild(item);
+
+      // 재생 중인 항목이면 파형 그리기
+      if (isPlaying) {
+        renderPlaybackWaveform(rec.id);
+      }
+
+      // 오디오 요소 만들기
+      if (!audioElements[rec.id]) {
+        const audio = new Audio(rec.url);
+        audio.onended = () => {
+          playingId = null;
+          stopPlaybackAnimation();
+          renderRecordings();
+        };
+        audioElements[rec.id] = audio;
+      }
+
+      // 편집 모드면 input 포커스
+      if (isEditing) {
+        const input = item.querySelector('.name-input');
+        input.focus();
+        input.select();
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') saveEdit(rec.id, input.value);
+          if (e.key === 'Escape') { editingId = null; renderRecordings(); }
+        });
+      }
+    });
+  }
+
+  // 재생/일시정지 토글
+  function togglePlay(id) {
+    const audio = audioElements[id];
+    if (!audio) return;
+
+    if (playingId === id) {
+      audio.pause();
+      playingId = null;
+      stopPlaybackAnimation();
+    } else {
+      if (playingId !== null && audioElements[playingId]) {
+        audioElements[playingId].pause();
+        audioElements[playingId].currentTime = 0;
+      }
+      audio.play();
+      playingId = id;
+      startPlaybackAnimation();
+    }
+    renderRecordings();
+  }
+
+  // 다운로드
+  function downloadRecording(id) {
+    const rec = recordings.find(r => r.id === id);
+    if (!rec) return;
+    const a = document.createElement('a');
+    a.href = rec.url;
+    a.download = rec.name + '.webm';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  // 삭제
+  function deleteRecording(id) {
+    const rec = recordings.find(r => r.id === id);
+    if (!rec) return;
+
+    // 커스텀 확인 모달 표시
+    showDeleteConfirm(rec.name, () => {
+      URL.revokeObjectURL(rec.url);
+      recordings = recordings.filter(r => r.id !== id);
+      if (audioElements[id]) {
+        audioElements[id].pause();
+        delete audioElements[id];
+      }
+      if (playingId === id) {
+        playingId = null;
+        stopPlaybackAnimation();
+      }
+      expandedIds.delete(id);
+      delete waveformCache[id];
+      renderRecordings();
+    });
+  }
+
+  // 이름 저장
+  function saveEdit(id, newName) {
+    if (newName.trim()) {
+      const rec = recordings.find(r => r.id === id);
+      if (rec) rec.name = newName.trim();
+    }
+    editingId = null;
+    renderRecordings();
+  }
+
+  // 이벤트 위임
+  recordingsList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const id = Number(btn.dataset.id);
+
+    if (action === 'play') togglePlay(id);
+    else if (action === 'download') downloadRecording(id);
+    else if (action === 'delete') deleteRecording(id);
+    else if (action === 'edit') { editingId = id; renderRecordings(); }
+    else if (action === 'toggle-expand') {
+      if (expandedIds.has(id)) expandedIds.delete(id);
+      else expandedIds.add(id);
+      renderRecordings();
+    }
+    else if (action === 'save') {
+      const input = document.querySelector('.name-input[data-id="' + id + '"]');
+      if (input) saveEdit(id, input.value);
+    }
+    else if (action === 'cancel') { editingId = null; renderRecordings(); }
+  });
+
+  // 녹음 버튼 (시작/일시정지/재개 토글)
+  recordBtn.addEventListener('click', () => {
+    if (isRecording && !isPaused) {
+      // 녹음 중 → 일시정지
+      pauseRecording();
+    } else {
+      // 대기 또는 일시정지 → 시작/재개
+      startRecording();
+    }
+  });
+
+  // 정지 버튼 (저장하고 완전 종료)
+  document.getElementById('stopBtn').addEventListener('click', () => {
+    stopRecording();
+  });
+
+  // ============= 음성 인식 (Web Speech API) =============
+  const transcriptBox = document.getElementById('transcriptBox');
+  const transcriptStatus = document.getElementById('transcriptStatus');
+  const statusText = document.getElementById('statusText');
+  const transcriptWarning = document.getElementById('transcriptWarning');
+  const copyTranscriptBtn = document.getElementById('copyTranscriptBtn');
+  const clearTranscriptBtn = document.getElementById('clearTranscriptBtn');
+
+  // 브라우저 지원 확인 (변수는 위에 이미 선언됨)
+
+  // 브라우저 지원 확인
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (SpeechRecognition) {
+    isRecognitionSupported = true;
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;       // 계속 듣기
+    recognition.interimResults = true;   // 중간 결과도 받기
+    recognition.lang = 'ko-KR';          // 한국어
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      transcriptStatus.classList.add('listening');
+      statusText.textContent = '듣고 있어요';
+    };
+
+    recognition.onresult = (event) => {
+      let interimTranscript = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalTranscript += transcript + ' ';
+          // 녹음 중일 때만 이번 녹음 텍스트에 추가
+          if (isRecording) {
+            currentRecordingText += transcript + ' ';
+          }
+        } else {
+          interimTranscript += transcript;
+        }
+      }
+      // 마지막 중간 결과 저장 (녹음 종료 시 사용)
+      lastInterimText = interimTranscript;
+      renderTranscript(finalTranscript, interimTranscript);
+    };
+
+    recognition.onerror = (event) => {
+      console.error('음성 인식 오류:', event.error);
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        transcriptWarning.textContent = '⚠️ 음성 인식 권한이 거부되었어요. 브라우저 설정에서 마이크 권한을 확인해 주세요.';
+        transcriptWarning.classList.add('active');
+        recognitionShouldRun = false;
+      } else if (event.error === 'no-speech') {
+        // 무음 상태 - 무시
+      } else if (event.error === 'network') {
+        transcriptWarning.textContent = '⚠️ 인터넷 연결을 확인해 주세요. 음성 인식은 인터넷이 필요해요.';
+        transcriptWarning.classList.add('active');
+      }
+    };
+
+    recognition.onend = () => {
+      // 녹음 중인데 인식이 끊겼다면 재시작 (브라우저가 자동으로 중단하는 경우 대비)
+      if (recognitionShouldRun && isRecording) {
+        try {
+          recognition.start();
+        } catch (e) {
+          console.log('재시작 실패:', e);
+        }
+      } else {
+        transcriptStatus.classList.remove('listening');
+        statusText.textContent = '대기 중';
+      }
+    };
+  } else {
+    // 미지원 브라우저
+    transcriptWarning.textContent = '⚠️ 이 브라우저는 음성 인식을 지원하지 않아요. Chrome 또는 Edge를 사용해 주세요.';
+    transcriptWarning.classList.add('active');
+    statusText.textContent = '미지원';
+  }
+
+  // 텍스트 렌더링
+  function renderTranscript(final, interim) {
+    if (!final && !interim) {
+      transcriptBox.classList.add('empty');
+      transcriptBox.textContent = isRecording ? '말씀해 주세요...' : '녹음을 시작하면 여기에 텍스트가 표시돼요';
+      return;
+    }
+    transcriptBox.classList.remove('empty');
+    transcriptBox.innerHTML = '';
+
+    if (final) {
+      const finalNode = document.createTextNode(final);
+      transcriptBox.appendChild(finalNode);
+    }
+    if (interim) {
+      const interimSpan = document.createElement('span');
+      interimSpan.className = 'interim-text';
+      interimSpan.textContent = interim;
+      transcriptBox.appendChild(interimSpan);
+    }
+    // 자동 스크롤
+    transcriptBox.scrollTop = transcriptBox.scrollHeight;
+  }
+
+  // 음성 인식 시작
+  function startRecognition() {
+    if (!isRecognitionSupported || !recognition) return;
+    transcriptWarning.classList.remove('active');
+    recognitionShouldRun = true;
+    try {
+      recognition.start();
+    } catch (e) {
+      // 이미 실행 중이면 무시
+      console.log('인식 시작 오류:', e);
+    }
+  }
+
+  // 음성 인식 중지
+  function stopRecognition() {
+    if (!isRecognitionSupported || !recognition) return;
+    recognitionShouldRun = false;
+
+    // 아직 확정되지 않은 마지막 중간 결과를 강제로 저장
+    if (lastInterimText && lastInterimText.trim()) {
+      finalTranscript += lastInterimText + ' ';
+      if (isRecording) {
+        currentRecordingText += lastInterimText + ' ';
+      }
+      renderTranscript(finalTranscript, '');
+      lastInterimText = '';
+    }
+
+    try {
+      recognition.stop();
+    } catch (e) {
+      console.log('인식 중지 오류:', e);
+    }
+  }
+
+  // 복사 버튼
+  copyTranscriptBtn.addEventListener('click', () => {
+    const text = finalTranscript.trim();
+    if (!text) {
+      alert('복사할 텍스트가 없어요.');
+      return;
+    }
+    navigator.clipboard.writeText(text).then(() => {
+      const originalTitle = copyTranscriptBtn.title;
+      copyTranscriptBtn.title = '복사됨!';
+      copyTranscriptBtn.style.background = '#dcfce7';
+      setTimeout(() => {
+        copyTranscriptBtn.title = originalTitle;
+        copyTranscriptBtn.style.background = '';
+      }, 1500);
+    }).catch(err => {
+      console.error('복사 실패:', err);
+      alert('복사에 실패했어요.');
+    });
+  });
+
+  // 지우기 버튼
+  clearTranscriptBtn.addEventListener('click', () => {
+    if (!finalTranscript.trim()) {
+      // 비어있으면 그냥 무시
+      return;
+    }
+    showDeleteConfirm('인식된 텍스트', () => {
+      finalTranscript = '';
+      renderTranscript('', '');
+    });
+  });
+</script>
+</body>
+</html>
